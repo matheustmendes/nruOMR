@@ -30,8 +30,9 @@ import google_sheets as gs
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # restaurante_key -> (abas da planilha, nome no cabeçalho da lista)
-# Ondina tem duas abas oficiais ("ONDINA" e "Lista Ondina - NOVA"): a lista é a
-# soma das duas, sem repetidos. A ordem importa: na repetição vale a primeira.
+# Ondina tinha duas abas ("ONDINA" e "Lista Ondina - NOVA"); a segunda foi
+# incorporada à "ONDINA". Abas ausentes são ignoradas desde que ao menos uma
+# exista. Se ambas existirem, a lista é a soma, sem repetidos (vale a primeira).
 RESTAURANTES = {
     "ondina": (["ONDINA", "Lista Ondina - NOVA"], "ONDINA"),
     "canela": (["CANELA"], "CANELA"),
@@ -162,12 +163,19 @@ def buscar(restaurante_key, spreadsheet_id=None, verbose=True):
     for nome_aba in nomes_abas:
         aba = _achar_aba(abas, nome_aba)
         if aba is None:
-            raise ValueError(f"Aba '{nome_aba}' não encontrada na planilha '{planilha.title}'")
+            if verbose:
+                print(f"[{restaurante_key}] aba '{nome_aba}' não existe mais; ignorando.")
+            continue
         valores = gs._com_retry(aba.get_all_values)
         da_aba, tit = ler_aba(valores, origem=aba.title.strip())
         brutos += da_aba
         titulos += tit
         por_aba[aba.title.strip()] = len(da_aba)
+
+    if not por_aba:
+        raise ValueError(
+            f"Nenhuma das abas {nomes_abas} foi encontrada na planilha '{planilha.title}'"
+        )
 
     unicos, duplicados = deduplicar(brutos)
     # A planilha vem em blocos (lista principal, SAT, PEC...), mas a lista

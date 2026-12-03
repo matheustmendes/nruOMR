@@ -1,0 +1,5 @@
+# Scripts do Windows precisam de CRLF: com LF o cmd.exe erra rotulos/goto
+# e o PowerShell 5.1 tem problemas com here-strings.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.enc binary

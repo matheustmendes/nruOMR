@@ -8,6 +8,10 @@ rem mudanca local por conta propria).
 
 if not exist "%~dp0.git" exit /b 0
 
+rem Git portatil instalado pelo INSTALAR.bat (fora do PATH do sistema).
+set "NRUOMR_GIT=%LOCALAPPDATA%\SistemaPresenca\git\cmd"
+if exist "%NRUOMR_GIT%\git.exe" set "PATH=%NRUOMR_GIT%;%PATH%"
+
 where git >nul 2>nul
 if errorlevel 1 (
     echo   Atualizacao automatica desativada: git nao encontrado nesta maquina.

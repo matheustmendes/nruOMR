@@ -10,8 +10,7 @@ Você vai precisar de **internet** e da **senha de instalação**. Peça a senha
 2. Abra a pasta **Downloads**. Clique com o botão direito no arquivo `nruOMR-master.zip` e escolha **Extrair tudo...** e depois **Extrair**.
 3. Na pasta que abriu, dê dois cliques em **`INSTALAR.bat`**.
    - Se aparecer *"O Windows protegeu o computador"*, clique em **Mais informações** e depois em **Executar assim mesmo**.
-4. Espere. O instalador baixa e configura tudo sozinho, o que leva de 5 a 15 minutos.
-   - Quando o Windows perguntar se deseja permitir alterações (para instalar o Tesseract), clique em **Sim**.
+4. Espere. O instalador baixa e configura tudo sozinho, o que leva de 5 a 10 minutos.
    - Quando ele pedir a **senha de instalação**, cole a senha que você recebeu e aperte Enter. Para colar, use o botão direito do mouse. A senha não aparece na tela enquanto você digita, e isso é normal.
 5. Pronto. Para usar o sistema, dê dois cliques no ícone **Sistema de Presença** na Área de Trabalho.
 

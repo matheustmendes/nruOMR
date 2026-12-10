@@ -1,7 +1,12 @@
 ﻿# Instalador do Sistema de Presença (nruOMR) para Windows.
 #
-# Chamado pelo INSTALAR.bat da raiz do projeto. Não precisa de administrador:
-# só o Tesseract (OCR) pede permissão (janela "Deseja permitir...?").
+# Chamado pelo INSTALAR.bat da raiz do projeto. Não precisa de administrador.
+#
+# O Tesseract (OCR) NÃO é instalado: o instalador dele exige administrador,
+# que muitas máquinas não têm, e baixar+executar um .exe elevado ajudava o
+# Kaspersky a acusar o instalador como trojan. O sistema funciona sem ele
+# (utils.obter_pytesseract devolve None e o OCR é pulado); se alguém instalar
+# o Tesseract por conta própria, ele é encontrado automaticamente.
 #
 # O que faz, em ordem (cada passo é pulado se já estiver feito, então rodar
 # de novo serve como "reparar instalação"):
@@ -10,9 +15,8 @@
 #      (via git clone, para a atualização automática do atualizar.bat funcionar)
 #   3. Python 3.12 (instalação do usuário, sem admin)
 #   4. Ambiente virtual (venv) + dependências do requirements.txt
-#   5. Tesseract OCR
-#   6. Credencial do Google Sheets (decifra o .enc com a senha de instalação)
-#   7. Atalhos na Área de Trabalho e no Menu Iniciar
+#   5. Credencial do Google Sheets (decifra o .enc com a senha de instalação)
+#   6. Atalhos na Área de Trabalho e no Menu Iniciar
 #
 # Log completo em %LOCALAPPDATA%\SistemaPresenca\instalacao.log
 #
@@ -46,11 +50,10 @@ $PythonUrl    = "https://www.python.org/ftp/python/$PythonVersao/python-$PythonV
 
 # Plano B caso a API do GitHub não responda (limite de requisições, proxy...)
 $MinGitUrlReserva    = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"
-$TesseractUrlReserva = "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe"
 
 # ---------------------------------------------------------------- utilidades
 
-$TotalPassos = 7
+$TotalPassos = 6
 $script:Passo = 0
 $script:Avisos = New-Object System.Collections.Generic.List[string]
 
@@ -257,52 +260,6 @@ function Instalar-Dependencias([string]$python) {
     return $venvPython
 }
 
-function Encontrar-Tesseract {
-    $candidatos = @(
-        $env:TESSERACT_CMD,
-        (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR\tesseract.exe"),
-        "C:\Program Files\Tesseract-OCR\tesseract.exe",
-        "C:\Program Files (x86)\Tesseract-OCR\tesseract.exe"
-    )
-    foreach ($c in $candidatos) {
-        if ($c -and (Test-Path $c)) { return $c }
-    }
-    return $null
-}
-
-function Instalar-Tesseract {
-    Escrever-Passo "Tesseract OCR (leitura de texto nos scans)"
-
-    if (Encontrar-Tesseract) {
-        Escrever-Ok "Tesseract já instalado."
-        return
-    }
-
-    $url = Url-UltimaVersao "UB-Mannheim/tesseract" '^tesseract-ocr-w64-setup-.*\.exe$' $TesseractUrlReserva
-    $instalador = Join-Path $PastaDownload "tesseract-setup.exe"
-    Baixar $url $instalador
-
-    Write-Host ""
-    Write-Host "        >>> O Windows vai perguntar se deseja permitir alterações." -ForegroundColor Yellow
-    Write-Host "        >>> Clique em  SIM  para instalar o Tesseract."            -ForegroundColor Yellow
-    Write-Host ""
-    try {
-        # Lança exceção se a pessoa clicar em "Não" na janela do Windows.
-        Start-Process -FilePath $instalador -ArgumentList "/S" -Verb RunAs -Wait | Out-Null
-    } catch {
-        Escrever-Aviso "Tesseract não foi instalado ($($_.Exception.Message)). O sistema funciona, mas a identificação automática dos scans fica pior. Rode o INSTALAR.bat de novo para tentar outra vez."
-        return
-    } finally {
-        Remove-Item $instalador -Force -ErrorAction SilentlyContinue
-    }
-
-    if (Encontrar-Tesseract) {
-        Escrever-Ok "Tesseract instalado."
-    } else {
-        Escrever-Aviso "O instalador do Tesseract terminou, mas o programa não foi encontrado."
-    }
-}
-
 function Configurar-Credencial([string]$venvPython) {
     Escrever-Passo "Credencial do Google Sheets"
 
@@ -404,7 +361,6 @@ try {
     Baixar-Sistema $git
     $python     = Instalar-Python
     $venvPython = Instalar-Dependencias $python
-    Instalar-Tesseract
     Configurar-Credencial $venvPython
     Criar-Atalhos
     $sucesso = $true

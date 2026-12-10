@@ -12,22 +12,19 @@ cd /d "%~dp0"
 set "NRUOMR_PS1=%~dp0instalador\instalar.ps1"
 if exist "%NRUOMR_PS1%" goto executar
 
-rem Arquivo aberto direto de dentro do ZIP (sem extrair): baixa o instalador.
+rem Aberto direto de dentro do ZIP, sem extrair. Antes ele baixava o .ps1
+rem para o %TEMP% e executava, mas esse e o padrao classico de
+rem "Trojan-Downloader" e fazia antivirus (Kaspersky) bloquear o instalador.
 echo.
-echo   Baixando o instalador...
-set "NRUOMR_PS1=%TEMP%\instalar_sistema_presenca.ps1"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol='Tls12'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/matheustmendes/nruOMR/master/instalador/instalar.ps1' -OutFile $env:NRUOMR_PS1"
-if errorlevel 1 goto falha_download
+echo   Parece que o INSTALAR.bat foi aberto de dentro do ZIP.
+echo.
+echo   Feche esta janela, clique com o botao direito no arquivo ZIP,
+echo   escolha "Extrair tudo..." e rode o INSTALAR.bat de dentro
+echo   da pasta extraida.
+echo.
+pause
+exit /b 1
 
 :executar
 powershell -NoProfile -ExecutionPolicy Bypass -File "%NRUOMR_PS1%" -Origem "%~dp0."
 exit /b %errorlevel%
-
-:falha_download
-echo.
-echo   Nao foi possivel baixar o instalador. Verifique a internet.
-echo   Dica: clique com o botao direito no ZIP, escolha "Extrair tudo"
-echo   e rode o INSTALAR.bat de dentro da pasta extraida.
-echo.
-pause
-exit /b 1

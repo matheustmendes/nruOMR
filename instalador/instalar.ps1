@@ -2,21 +2,24 @@
 #
 # Chamado pelo INSTALAR.bat da raiz do projeto. Não precisa de administrador.
 #
-# O Tesseract (OCR) NÃO é instalado: o instalador dele exige administrador,
-# que muitas máquinas não têm, e baixar+executar um .exe elevado ajudava o
-# Kaspersky a acusar o instalador como trojan. O sistema funciona sem ele
-# (utils.obter_pytesseract devolve None e o OCR é pulado); se alguém instalar
-# o Tesseract por conta própria, ele é encontrado automaticamente.
+# Não baixa nem executa nenhum programa da internet: o Python e o Git vêm
+# prontos no próprio repositório (pasta ferramentas/, como o poppler/). Baixar
+# instaladores .exe pelo PowerShell e executá-los fazia o Kaspersky acusar o
+# instalador como trojan. Da internet só vêm o código (git clone) e as
+# bibliotecas Python (pip).
+#
+# O Tesseract (OCR) também NÃO é instalado: o instalador dele exige
+# administrador. O sistema funciona sem ele (utils.obter_pytesseract devolve
+# None e o OCR é pulado); se alguém instalar por conta própria, ele é achado.
 #
 # O que faz, em ordem (cada passo é pulado se já estiver feito, então rodar
 # de novo serve como "reparar instalação"):
-#   1. Git portátil (MinGit) em %LOCALAPPDATA%\SistemaPresenca\git
-#   2. Baixa o sistema do GitHub em %USERPROFILE%\SistemaPresenca
+#   1. Baixa o sistema do GitHub em %USERPROFILE%\SistemaPresenca
 #      (via git clone, para a atualização automática do atualizar.bat funcionar)
-#   3. Python 3.12 (instalação do usuário, sem admin)
-#   4. Ambiente virtual (venv) + dependências do requirements.txt
-#   5. Credencial do Google Sheets (decifra o .enc com a senha de instalação)
-#   6. Atalhos na Área de Trabalho e no Menu Iniciar
+#   2. Confere o Python portátil (ferramentas\python)
+#   3. Ambiente virtual (venv) + dependências do requirements.txt
+#   4. Credencial do Google Sheets (decifra o .enc com a senha de instalação)
+#   5. Atalhos na Área de Trabalho e no Menu Iniciar
 #
 # Log completo em %LOCALAPPDATA%\SistemaPresenca\instalacao.log
 #
@@ -25,13 +28,11 @@
 
 param(
     # Pasta de onde o INSTALAR.bat foi executado (ZIP baixado do GitHub).
-    # Usada como plano B se o git clone falhar.
+    # O Git dela é usado no clone; os arquivos dela são o plano B se o clone falhar.
     [string]$Origem = ""
 )
 
 $ErrorActionPreference = "Stop"
-$ProgressPreference = "SilentlyContinue"   # barra de progresso deixa o download 10x mais lento no PS 5.1
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 # ---------------------------------------------------------------- configuração
 
@@ -39,21 +40,13 @@ $RepoUrl     = "https://github.com/matheustmendes/nruOMR.git"
 $RepoBranch  = "master"
 $NomeSistema = "Sistema de Presença"
 
-$PastaApp     = Join-Path $env:USERPROFILE "SistemaPresenca"
-$PastaBase    = Join-Path $env:LOCALAPPDATA "SistemaPresenca"
-$PastaGit     = Join-Path $PastaBase "git"
-$PastaDownload = Join-Path $PastaBase "downloads"
-$ArquivoLog   = Join-Path $PastaBase "instalacao.log"
-
-$PythonVersao = "3.12.10"   # última 3.12 com instalador oficial para Windows
-$PythonUrl    = "https://www.python.org/ftp/python/$PythonVersao/python-$PythonVersao-amd64.exe"
-
-# Plano B caso a API do GitHub não responda (limite de requisições, proxy...)
-$MinGitUrlReserva    = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"
+$PastaApp   = Join-Path $env:USERPROFILE "SistemaPresenca"
+$PastaBase  = Join-Path $env:LOCALAPPDATA "SistemaPresenca"
+$ArquivoLog = Join-Path $PastaBase "instalacao.log"
 
 # ---------------------------------------------------------------- utilidades
 
-$TotalPassos = 6
+$TotalPassos = 5
 $script:Passo = 0
 $script:Avisos = New-Object System.Collections.Generic.List[string]
 
@@ -70,68 +63,28 @@ function Escrever-Aviso([string]$texto) {
     $script:Avisos.Add($texto)
 }
 
-function Baixar([string]$url, [string]$destino) {
-    Escrever-Info "Baixando $(Split-Path $url -Leaf)..."
-    $tentativas = 3
-    for ($i = 1; $i -le $tentativas; $i++) {
-        try {
-            Invoke-WebRequest -Uri $url -OutFile $destino -UseBasicParsing
-            return
-        } catch {
-            if ($i -eq $tentativas) { throw "Falha ao baixar $url : $($_.Exception.Message)" }
-            Start-Sleep -Seconds 3
-        }
-    }
-}
-
-function Url-UltimaVersao([string]$repo, [string]$padrao, [string]$reserva) {
-    # Procura nos releases do GitHub o arquivo mais recente cujo nome bate com $padrao.
-    try {
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -UseBasicParsing `
-               -Headers @{ "User-Agent" = "instalador-sistema-presenca" }
-        $asset = $rel.assets | Where-Object { $_.name -match $padrao } | Select-Object -First 1
-        if ($asset) { return $asset.browser_download_url }
-    } catch { }
-    return $reserva
-}
-
 function Executar([string]$exe, [string[]]$argumentos, [string]$descricao) {
     # Roda um programa externo e falha com mensagem clara se ele der erro.
     & $exe @argumentos
     if ($LASTEXITCODE -ne 0) { throw "$descricao falhou (código $LASTEXITCODE)." }
 }
 
-function Recarregar-Path {
-    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" +
-                [Environment]::GetEnvironmentVariable("Path", "User")
-}
-
 # ---------------------------------------------------------------- passos
 
-function Instalar-Git {
-    Escrever-Passo "Git (usado para baixar e atualizar o sistema)"
+function Encontrar-Git {
+    $candidatos = @(
+        (Join-Path $PastaApp "ferramentas\git\cmd\git.exe")
+    )
+    if ($Origem) { $candidatos += (Join-Path $Origem "ferramentas\git\cmd\git.exe") }
+    # Instalações feitas pela primeira versão do instalador (MinGit baixado).
+    $candidatos += (Join-Path $PastaBase "git\cmd\git.exe")
 
-    $gitLocal = Join-Path $PastaGit "cmd\git.exe"
-    if (Test-Path $gitLocal) {
-        Escrever-Ok "Git portátil já instalado."
-        return $gitLocal
+    foreach ($c in $candidatos) {
+        if (Test-Path $c) { return $c }
     }
     $gitSistema = Get-Command git.exe -ErrorAction SilentlyContinue
-    if ($gitSistema) {
-        Escrever-Ok "Git já existe nesta máquina."
-        return $gitSistema.Source
-    }
-
-    $url = Url-UltimaVersao "git-for-windows/git" '^MinGit-[\d.]+-64-bit\.zip$' $MinGitUrlReserva
-    $zip = Join-Path $PastaDownload "mingit.zip"
-    Baixar $url $zip
-    if (Test-Path $PastaGit) { Remove-Item $PastaGit -Recurse -Force }
-    Expand-Archive -Path $zip -DestinationPath $PastaGit -Force
-    Remove-Item $zip -Force
-
-    if (-not (Test-Path $gitLocal)) { throw "Git não encontrado após extrair o MinGit." }
-    Escrever-Ok "Git portátil instalado."
-    return $gitLocal
+    if ($gitSistema) { return $gitSistema.Source }
+    return $null
 }
 
 function Copiar-DaOrigem {
@@ -141,17 +94,24 @@ function Copiar-DaOrigem {
     }
     Escrever-Aviso "Não deu para baixar pelo GitHub; copiando os arquivos do ZIP. A atualização automática ficará desativada."
     New-Item -ItemType Directory -Path $PastaApp -Force | Out-Null
-    & robocopy.exe $Origem $PastaApp /E /XD venv .git __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP | Out-Null
+    # venv e .git com caminho completo: só o nome "venv" excluiria também
+    # ferramentas\python\Lib\venv, sem o qual o Python não cria ambientes.
+    & robocopy.exe $Origem $PastaApp /E /XD (Join-Path $Origem "venv") (Join-Path $Origem ".git") __pycache__ .pytest_cache /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Falha ao copiar os arquivos (robocopy $LASTEXITCODE)." }
     $global:LASTEXITCODE = 0
 }
 
-function Baixar-Sistema([string]$git) {
-    Escrever-Passo "Baixando o sistema para $PastaApp"
+function Baixar-Sistema {
+    Escrever-Passo "Baixando o sistema para $PastaApp (pode levar alguns minutos)"
 
     $env:GIT_TERMINAL_PROMPT = "0"
+    $git = Encontrar-Git
 
     if (Test-Path (Join-Path $PastaApp ".git")) {
+        if (-not $git) {
+            Escrever-Aviso "Git não encontrado; mantendo a versão já instalada."
+            return
+        }
         Escrever-Info "Sistema já instalado; buscando a versão mais recente..."
         & $git -C $PastaApp pull --ff-only --quiet
         if ($LASTEXITCODE -ne 0) {
@@ -159,6 +119,7 @@ function Baixar-Sistema([string]$git) {
         } else {
             Escrever-Ok "Sistema atualizado."
         }
+        $global:LASTEXITCODE = 0
         return
     }
 
@@ -173,8 +134,13 @@ function Baixar-Sistema([string]$git) {
         Rename-Item $PastaApp $antiga
     }
 
-    & $git clone --quiet --branch $RepoBranch $RepoUrl $PastaApp
-    if ($LASTEXITCODE -eq 0) {
+    $clonou = $false
+    if ($git) {
+        & $git clone --quiet --branch $RepoBranch $RepoUrl $PastaApp
+        $clonou = ($LASTEXITCODE -eq 0)
+        $global:LASTEXITCODE = 0
+    }
+    if ($clonou) {
         Escrever-Ok "Sistema baixado."
     } else {
         if (Test-Path $PastaApp) { Remove-Item $PastaApp -Recurse -Force }
@@ -183,48 +149,15 @@ function Baixar-Sistema([string]$git) {
     }
 }
 
-function Encontrar-Python312 {
-    $candidatos = @(
-        (Join-Path $env:LOCALAPPDATA "Programs\Python\Python312\python.exe"),
-        (Join-Path $env:ProgramFiles "Python312\python.exe")
-    )
-    foreach ($c in $candidatos) {
-        if (Test-Path $c) { return $c }
+function Preparar-Python {
+    Escrever-Passo "Python"
+
+    $python = Join-Path $PastaApp "ferramentas\python\python.exe"
+    if (-not (Test-Path $python)) {
+        throw "Python portátil não encontrado em $python. Baixe o ZIP do GitHub de novo e rode o INSTALAR.bat."
     }
-    # Launcher "py" (se existir). O "python.exe" da Microsoft Store é ignorado de propósito.
-    $py = Get-Command py.exe -ErrorAction SilentlyContinue
-    if ($py) {
-        try {
-            $caminho = & $py.Source -3.12 -c "import sys; print(sys.executable)" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $caminho -and (Test-Path $caminho.Trim())) { return $caminho.Trim() }
-        } catch { }
-        $global:LASTEXITCODE = 0
-    }
-    return $null
-}
-
-function Instalar-Python {
-    Escrever-Passo "Python $PythonVersao"
-
-    $python = Encontrar-Python312
-    if ($python) {
-        Escrever-Ok "Python 3.12 já instalado ($python)."
-        return $python
-    }
-
-    $instalador = Join-Path $PastaDownload "python-$PythonVersao-amd64.exe"
-    Baixar $PythonUrl $instalador
-    Escrever-Info "Instalando (pode levar 1 ou 2 minutos)..."
-    $proc = Start-Process -FilePath $instalador -Wait -PassThru -ArgumentList @(
-        "/quiet", "InstallAllUsers=0", "PrependPath=0", "Include_launcher=0",
-        "Include_test=0", "Include_doc=0", "Shortcuts=0", "AssociateFiles=0"
-    )
-    Remove-Item $instalador -Force -ErrorAction SilentlyContinue
-
-    # O ExitCode do Start-Process às vezes vem vazio no PS 5.1; o que vale é o python.exe existir.
-    $python = Encontrar-Python312
-    if (-not $python) { throw "O Python não foi instalado (código de saída do instalador: $($proc.ExitCode))." }
-    Escrever-Ok "Python instalado."
+    Executar $python @("-c", "import sys, venv, ensurepip") "Verificação do Python"
+    Escrever-Ok "Python pronto."
     return $python
 }
 
@@ -339,7 +272,7 @@ function Criar-Atalhos {
 
 # ---------------------------------------------------------------- principal
 
-New-Item -ItemType Directory -Path $PastaBase, $PastaDownload -Force | Out-Null
+New-Item -ItemType Directory -Path $PastaBase -Force | Out-Null
 try { Start-Transcript -Path $ArquivoLog -Append | Out-Null } catch { }
 
 Clear-Host
@@ -357,9 +290,8 @@ try {
         throw "Este computador usa Windows 32 bits, que não é suportado."
     }
 
-    $git        = Instalar-Git
-    Baixar-Sistema $git
-    $python     = Instalar-Python
+    Baixar-Sistema
+    $python     = Preparar-Python
     $venvPython = Instalar-Dependencias $python
     Configurar-Credencial $venvPython
     Criar-Atalhos

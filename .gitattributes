@@ -3,3 +3,6 @@
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 *.enc binary
+
+# Python e Git portáteis: bytes exatos, sem conversão de fim de linha.
+ferramentas/** -text

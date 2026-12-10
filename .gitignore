@@ -21,3 +21,9 @@ auditoria_*.csv
 plano_correcao.csv
 reconciliacao_*.csv
 backups_padronizacao/
+
+# Python e Git portáteis usados pelo instalador: tudo aqui vai pro repositório
+# (inclusive Lib/venv, que o "venv/" acima ignoraria e quebraria o python -m venv).
+!ferramentas/**/
+!ferramentas/**
+ferramentas/**/__pycache__/
